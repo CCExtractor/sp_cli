@@ -137,7 +137,8 @@ sp run ls --limit 5   | jq -r '.data[]     | "\(.run_id) \(.platform) \(.status)
 
 Exit codes to branch on: `0` ok, `3` unreachable, `4` not found, `5` validation,
 `6` auth, `7` rate limited, `8` conflict, `9` `run wait` timed out, `10` `run
-wait` broke before it could finish. Under `run wait`, `1` means a run failed or
+wait` broke before it could finish, `11` `sample download` received bytes that
+do not match the sample's SHA-256 (nothing is written; retry once). Under `run wait`, `1` means a run failed or
 was canceled and nothing else does, so `1` is a verdict about the code while
 `9`/`10` say only that the platform misbehaved — block on the first, retry the
 others. **`2` means you got the command wrong** — an unknown flag, a missing
@@ -172,6 +173,11 @@ when stdout is not a terminal, so JSON on stdout is always parseable.
   fields. An unmatched line reports `level=info`, `source=web`. Do not treat
   `[ERROR]` in a build log as authoritative — ffmpeg banner output shows up
   there too.
+- **`sample download` fetches from a signed storage URL**, not the API, so the
+  token is never sent there and the URL expires after a while: a
+  `download_failed` with `http_status` 400/403 means run it again. It refuses to
+  overwrite an existing file without `--force` (exit 8). Its `-d/--dest` is not
+  the global `-o`, which stays the output format.
 - **`include_stack=true` on infra errors needs admin or contributor role** and
   403s otherwise.
 
