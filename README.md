@@ -138,6 +138,7 @@ sp run ls --pr 2309                  # ... just one pull request's runs
 sp run wait 9412 9413                # block until they finish; exit code is the verdict
 sp run create --commit <sha> --platform linux --repository owner/repo
 sp sample ls / show / details <id>   # media samples
+sp sample download 188 -d ./media    # fetch the file, verified against its SHA-256
 sp regression ls / show <id>         # regression-test definitions
 sp category ls                       # categories, with test counts
 ```
