@@ -1,5 +1,6 @@
 """Entry point and root command group for the ``sp`` CLI."""
 
+import os
 from typing import Optional
 
 import click
@@ -85,3 +86,42 @@ cli.add_command(auth)
 cli.add_command(admin)
 cli.add_command(health)
 cli.add_command(queue)
+
+
+@cli.command('mcp')
+@click.option('--http', 'http', is_flag=True, default=False,
+              help='Serve Streamable HTTP at /mcp instead of stdio. Each request must send its own '
+                   '"Authorization: Bearer <token>"; the saved login is never used.')
+@click.option('--host', default='127.0.0.1', show_default=True, help='With --http: interface to listen on.')
+@click.option('--port', type=click.IntRange(1, 65535), default=8000, show_default=True,
+              help='With --http: port to listen on.')
+@click.pass_context
+def mcp(ctx: click.Context, http: bool, host: str, port: int) -> None:
+    """Serve the read-only commands as MCP tools, over stdio or HTTP.
+
+    For agents that cannot open a shell. Register it with a client, e.g.
+    `claude mcp add sp -- sp mcp`. Needs the extra: pip install 'sp-cli[mcp]'.
+    """
+    try:
+        from sp_cli.mcp_server import serve_http, serve_stdio
+    except ImportError:
+        click.echo("The MCP server needs the 'mcp' package: pip install 'sp-cli[mcp]'", err=True)
+        raise SystemExit(1)
+
+    # Each tool runs `sp` again in a child process. Hand it the host this
+    # process resolved, through the environment, so `sp --base-url X mcp`
+    # reaches X.
+    env = os.environ.copy()
+    env['SP_BASE_URL'] = ctx.obj['base_url']
+    if http:
+        # Callers bring their own token; this process's login is not lent out.
+        click.echo(f'sp MCP server on http://{host}:{port}/mcp', err=True)
+        serve_http(env, host, port)
+        return
+
+    # Locally, the token too -- through the environment so it never shows up
+    # in a process listing.
+    client = ctx.obj['client']
+    if client.token:
+        env['SP_API_TOKEN'] = client.token
+    serve_stdio(env)

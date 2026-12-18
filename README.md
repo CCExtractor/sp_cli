@@ -21,6 +21,10 @@ with a map of the command groups.
 Driving it from an agent? Read [AGENTS.md](AGENTS.md) instead — it covers the
 same ground with the safety rules and JSON shapes an agent needs.
 
+Using an AI chat or IDE that cannot run shell commands? `sp` is also an
+[MCP server](#use-it-from-an-ai-assistant-mcp): connect your assistant to it and
+ask "why did run 9412 fail?" in plain words.
+
 ## Quick start
 
 You need a Sample Platform account — `sp` authenticates with the same email and
@@ -298,6 +302,81 @@ Note what is *not* in this table: **2**, which Click returns for any usage
 error — an unknown flag, a missing argument, an out-of-range value. Never give
 2 a meaning of your own, or a mistyped flag becomes indistinguishable from a
 real outcome.
+
+## Use it from an AI assistant (MCP)
+
+`sp mcp` serves the read-only commands as tools over the
+[Model Context Protocol](https://modelcontextprotocol.io), so an assistant such
+as Claude Code, Claude Desktop, Cursor or VS Code can investigate a run without
+a shell and without the web UI. Ask it in plain words — *"why did run 10335
+fail, and is it the pull request's fault?"* — and it calls the tools itself.
+
+The tools are `investigate`, `run_report`, `run_compare`, `run_show`,
+`run_summary`, `run_failures`, `run_results`, `run_result`, `run_diff`,
+`run_errors`, `run_error_summary`, `run_infra_errors`, `run_logs`,
+`run_artifacts`, `run_progress`, `run_config`, `run_ls`, `queue`,
+`sample_show`, `sample_history`, `sample_ls`, `regression_show`,
+`regression_ls`, `health` and `whoami`. Each one runs the matching `sp` command
+and returns its JSON, so the answers are the same as on the command line.
+
+**Every tool only reads.** Nothing that queues a run, approves a baseline,
+pauses CI or edits a test is exposed, so a connected assistant cannot change the
+platform whatever scopes its token carries.
+
+### On your own machine (stdio)
+
+Install with the `mcp` extra, log in once, and register the server with your
+client:
+
+```bash
+pip install "sp-cli[mcp] @ git+https://github.com/CCExtractor/sp_cli"
+sp auth login --email you@example.com --scope runs:read --scope results:read --scope system:read
+claude mcp add sp -- sp mcp                       # Claude Code
+```
+
+For a client configured with JSON (Claude Desktop, Cursor, VS Code):
+
+```json
+{ "mcpServers": { "sp": { "command": "sp", "args": ["mcp"] } } }
+```
+
+The client starts `sp mcp` itself; it uses the session saved by `sp auth login`
+(or `SP_API_TOKEN` / `SP_BASE_URL`, as everywhere else).
+
+### Over HTTP, with nothing installed
+
+`sp mcp --http` serves the same tools as Streamable HTTP at `/mcp`. Every
+request must carry the caller's own token as `Authorization: Bearer <token>`;
+the server never uses a token of its own or a saved login, so one deployment can
+serve many people and a leaked URL is useless without a token.
+
+A preview instance runs at **`https://sp-mcp.vercel.app/mcp`** (hosted by the
+author on Vercel's free tier; not an official CCExtractor service). Connect to
+it with your own token:
+
+```bash
+claude mcp add --transport http sp-remote https://sp-mcp.vercel.app/mcp \
+  --header "Authorization: Bearer <your-token>"
+```
+
+```json
+{ "mcpServers": { "sp": { "type": "http", "url": "https://sp-mcp.vercel.app/mcp",
+                          "headers": { "Authorization": "Bearer <your-token>" } } } }
+```
+
+Get a token with `sp auth login` (it prints one) and ask for read scopes only.
+Tokens last at most 30 days.
+
+### Hosting your own
+
+```bash
+sp mcp --http --host 0.0.0.0 --port 8000          # any machine
+```
+
+Or deploy the ASGI app anywhere that runs Python:
+`sp_cli.mcp_server.http_app(host='0.0.0.0')` returns it. It is stateless, so serverless hosts work. Set `SP_BASE_URL` to
+point it at another Sample Platform, and `SP_MCP_ALLOWED_HOSTS` (comma-separated
+host names) to turn on the SDK's DNS-rebinding guard for your public host name.
 
 ## Development
 
