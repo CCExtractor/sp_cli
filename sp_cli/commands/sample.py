@@ -1,17 +1,19 @@
-"""``sp sample`` — list and inspect media samples."""
+"""``sp sample`` — list and inspect media samples, and attach extra files to them."""
 
 from typing import Optional
 
 import click
 
+from sp_cli.client import ApiError
 from sp_cli.constants import (MAX_OFFSET, MAX_PAGE_LIMIT, PLATFORMS,
                               SAMPLE_CATALOG_STATUSES, SAMPLE_STATUSES)
-from sp_cli.runner import clean_params, fetch_and_render
+from sp_cli.output import render, render_error
+from sp_cli.runner import clean_params, fetch_and_render, send_and_render
 
 
 @click.group()
 def sample() -> None:
-    """List and inspect media samples."""
+    """List and inspect media samples, and attach extra files to them."""
 
 
 @sample.command('ls')
@@ -84,3 +86,49 @@ def sample_history(ctx: click.Context, sample_id: int, platform: Optional[str],
                            'created_after': created_after, 'created_before': created_before,
                            'limit': limit, 'offset': offset})
     fetch_and_render(ctx, f'/samples/{sample_id}/history', params)
+
+
+@sample.command('upload')
+@click.argument('file', type=click.Path(exists=True, dir_okay=False, readable=True))
+@click.pass_context
+def sample_upload(ctx: click.Context, file: str) -> None:
+    """Put a local file in your upload queue (needs ``runs:write``).
+
+    Prints the queued upload; pass its ``id`` to ``sp sample attach``. The
+    server refuses forbidden file types (exit 6) and content it already holds
+    as a sample or a queued upload (exit 8, with the ``sha`` in the details).
+    """
+    client = ctx.obj['client']
+    output = ctx.obj['output']
+    try:
+        payload = client.post_file('/samples/upload', file)
+    except ApiError as error:
+        render_error(error, output)
+        raise SystemExit(error.exit_code)
+    render(payload, output, ctx.obj.get('color', False))
+
+
+@sample.command('attach')
+@click.argument('queued_id', type=click.IntRange(min=1))
+@click.option('--sample', 'sample_id', type=click.IntRange(min=1), required=True,
+              help='Id of the existing sample to attach the file to.')
+@click.pass_context
+def sample_attach(ctx: click.Context, queued_id: int, sample_id: int) -> None:
+    """Attach a queued upload to a sample as an extra file (needs ``runs:write``).
+
+    The upload leaves the queue. The result's ``filename`` is where the file
+    now lives, below ``TestFiles/extra/`` in the sample repository.
+    """
+    send_and_render(ctx, 'POST', f'/queued-samples/{queued_id}/link',
+                    {'sample_id': sample_id})
+
+
+@sample.command('queued')
+@click.option('--limit', type=click.IntRange(1, MAX_PAGE_LIMIT), default=None,
+              help=f'Page size (1-{MAX_PAGE_LIMIT}).')
+@click.option('--offset', type=click.IntRange(0, MAX_OFFSET), default=None,
+              help='Pagination offset.')
+@click.pass_context
+def sample_queued(ctx: click.Context, limit: Optional[int], offset: Optional[int]) -> None:
+    """List uploads waiting in the queue: your own, or everyone's for an admin."""
+    fetch_and_render(ctx, '/queued-samples', clean_params({'limit': limit, 'offset': offset}))

@@ -1,5 +1,6 @@
 """HTTP client for the CCExtractor CI System API (`/api/v1`)."""
 
+import os
 import random
 import sys
 import time
@@ -110,7 +111,8 @@ class ApiClient:
         return headers
 
     def request(self, method: str, path: str, params: Optional[Dict[str, Any]] = None,
-                json_body: Optional[Dict[str, Any]] = None) -> Any:
+                json_body: Optional[Dict[str, Any]] = None,
+                files: Optional[Dict[str, Any]] = None) -> Any:
         """
         Perform a request against an API path and return the decoded JSON body.
 
@@ -122,6 +124,9 @@ class ApiClient:
         :type params: Optional[Dict[str, Any]]
         :param json_body: Optional JSON request body.
         :type json_body: Optional[Dict[str, Any]]
+        :param files: Optional multipart parts, in the shape ``requests`` takes
+            for ``files=``. Mutually exclusive with ``json_body``.
+        :type files: Optional[Dict[str, Any]]
         :raises ApiError: on connection failure, a non-JSON body, or an HTTP error.
         :return: The decoded JSON response body (or ``None`` for ``204``).
         :rtype: Any
@@ -135,7 +140,8 @@ class ApiClient:
             last = attempt == attempts
             try:
                 response = self.session.request(method, url, params=params, json=json_body,
-                                                headers=self._headers(), timeout=self.timeout)
+                                                files=files, headers=self._headers(),
+                                                timeout=self.timeout)
             except requests.RequestException as exc:
                 if last:
                     raise ApiError('connection_error', f'Could not reach {url}: {exc}')
@@ -225,6 +231,29 @@ class ApiClient:
         :rtype: Any
         """
         return self.request('POST', path, json_body=json_body)
+
+    def post_file(self, path: str, file_path: str, field: str = 'file') -> Any:
+        """
+        POST one local file as a multipart form and return the decoded body.
+
+        The part carries the file's base name, which the server keeps as the
+        upload's original name. ``requests`` assembles the whole body in
+        memory before sending, which is fine for subtitles and dictionaries
+        but not for a multi-gigabyte recording. Like every POST it is never
+        retried: a retry racing a slow success would upload twice.
+
+        :param path: API path below ``/api/v1``.
+        :type path: str
+        :param file_path: Local file to send.
+        :type file_path: str
+        :param field: Name of the multipart part holding the file.
+        :type field: str
+        :return: The decoded JSON body.
+        :rtype: Any
+        """
+        with open(file_path, 'rb') as handle:
+            return self.request('POST', path,
+                                files={field: (os.path.basename(file_path), handle)})
 
     def patch(self, path: str, json_body: Optional[Dict[str, Any]] = None) -> Any:
         """

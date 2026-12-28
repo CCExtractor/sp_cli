@@ -90,7 +90,7 @@ without it.
 | `runs:read` | list and read runs, results, diffs | anyone |
 | `results:read` | per-sample results and outputs | anyone |
 | `system:read` | build logs, infrastructure errors, queue | anyone |
-| `runs:write` | queue and cancel runs | anyone |
+| `runs:write` | queue and cancel runs, upload files | anyone |
 | `baselines:write` | approve a new expected output | admin only |
 | `system:write` | pause/resume CI, blocked users, extensions | admin only |
 | `tokens:manage` | list your tokens (`sp auth tokens`) | admin only |
@@ -150,6 +150,19 @@ sp regression edit 18 --inactive     # retire a test that already has history
 sp regression rm 18                  # only allowed if it has never run
 sp category create DVB --description 'DVB subtitles'
 ```
+
+To attach a file a test needs -- a subtitle track to compare against, a
+`--capfile` dictionary -- to an existing sample as an extra file:
+
+```bash
+sp sample upload words.txt           # -> {"id": 7, "sha": ..., ...}, now in your queue
+sp sample attach 7 --sample 42       # -> {"id": 12, "sample_id": 42, "filename": ...}
+sp sample queued                     # uploads still waiting in your queue
+```
+
+`filename` is where the file landed, below `TestFiles/extra/`. The upload is
+refused if the same content is already a sample or queued (exit 8, `sha` in
+the error details); `requests` holds the whole file in memory while sending.
 
 ### Administration (admin only)
 

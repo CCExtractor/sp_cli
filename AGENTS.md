@@ -38,10 +38,11 @@ and `tokens:manage` are admin-only and are refused at login for other roles.
   this impossible — use one.
 - The read commands (`run ls/show/summary/failures/result/results/diff/logs/
   errors/error-summary/infra-errors/artifacts/progress/config/output`,
-  `sample *`, `regression ls/show`, `category ls`, `investigate`, `queue`,
-  `health`, `auth whoami/tokens`) are always safe.
+  `sample ls/show/details/history/queued`, `regression ls/show`, `category ls`,
+  `investigate`, `queue`, `health`, `auth whoami/tokens`) are always safe.
 - Anything named `create`, `edit`, `rm`, `cancel`, `approve-baseline`, `pause`,
-  `resume`, `set-role`, `add`, or `revoke` writes. Ask a human first.
+  `resume`, `set-role`, `add`, `revoke`, `upload`, or `attach` writes. Ask a
+  human first. `sample attach` cannot be undone through the API.
 
 ## Start here
 
