@@ -30,6 +30,14 @@ Login requires an existing Sample Platform account; there is no sign-up here,
 and everything except `sp health` needs one. `baselines:write`, `system:write`
 and `tokens:manage` are admin-only and are refused at login for other roles.
 
+## No shell? Use the MCP server
+
+The same read commands are available as MCP tools (`investigate`,
+`run_report`, `run_diff`, …): `sp mcp` over stdio, or `sp mcp --http` /
+`https://sp-mcp.vercel.app/mcp` over HTTP with your token as
+`Authorization: Bearer <token>`. Every tool is read-only. Setup is in
+[README.md](README.md#use-it-from-an-ai-assistant-mcp).
+
 ## Safety rules
 
 - **Never run writes against production.** `sp admin pause` stops CI for every

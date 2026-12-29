@@ -10,7 +10,8 @@ requires-python = ">=3.10"
 dependencies = ["click", "requests"]
 
 [project.optional-dependencies]
-dev = ["pytest", "pycodestyle", "pydocstyle", "isort", "mypy"]
+mcp = ["mcp>=2,<3"]
+dev = ["mcp>=2,<3", "pytest", "pycodestyle", "pydocstyle", "isort", "mypy"]
 
 [project.scripts]
 sp = "sp_cli.main:cli"
