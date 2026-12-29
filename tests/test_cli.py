@@ -902,6 +902,96 @@ class WriteEndpointTests(unittest.TestCase):
             self.runner.invoke(cli, ['admin', 'forbidden-extensions', 'add', 'mk*v']).exit_code, 0)
 
 
+class SampleUploadAttachTests(unittest.TestCase):
+    """`sample upload` then `sample attach`: getting an extra file onto a sample.
+
+    Pinned to mod_api/routes/uploads.py: the file goes in the ``file`` part of
+    a multipart POST /samples/upload, and the link body is QueueLinkSchema's
+    ``{"sample_id": N}``.
+    """
+
+    def setUp(self):
+        """Create a runner for each test."""
+        self.runner = CliRunner()
+
+    @mock.patch('sp_cli.client.ApiClient.post_file')
+    def test_upload_sends_the_file_and_prints_the_queued_record(self, mock_post_file):
+        """The queued upload comes back as-is, so its id can be piped to attach."""
+        queued = {'id': 7, 'sha': 'ab' * 32, 'extension': '.txt',
+                  'original_name': 'dictionary', 'user_id': 1}
+        mock_post_file.return_value = queued
+        with self.runner.isolated_filesystem():
+            with open('dictionary.txt', 'w') as handle:
+                handle.write('CCExtractor\n')
+            result = self.runner.invoke(cli, ['sample', 'upload', 'dictionary.txt'])
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        mock_post_file.assert_called_once_with('/samples/upload', 'dictionary.txt')
+        self.assertEqual(json.loads(result.stdout), queued)
+
+    @mock.patch('sp_cli.client.ApiClient.post_file')
+    def test_upload_of_a_missing_file_fails_before_any_request(self, mock_post_file):
+        """A typo in the path is a usage error (exit 2), not an API call."""
+        with self.runner.isolated_filesystem():
+            result = self.runner.invoke(cli, ['sample', 'upload', 'nope.txt'])
+
+        self.assertEqual(result.exit_code, 2)
+        mock_post_file.assert_not_called()
+
+    @mock.patch('sp_cli.client.ApiClient.post_file')
+    def test_a_duplicate_upload_exits_as_a_conflict(self, mock_post_file):
+        """Content already stored or queued is a 409, carrying its sha."""
+        mock_post_file.side_effect = ApiError(
+            'conflict', 'A sample with this content is already uploaded or queued.',
+            409, {'sha': 'ab' * 32})
+        with self.runner.isolated_filesystem():
+            with open('dictionary.txt', 'w') as handle:
+                handle.write('x')
+            result = self.runner.invoke(cli, ['sample', 'upload', 'dictionary.txt'])
+
+        self.assertEqual(result.exit_code, 8)
+        error = json.loads(result.stderr)['error']
+        self.assertEqual(error['code'], 'conflict')
+        self.assertEqual(error['details'], {'sha': 'ab' * 32})
+
+    @mock.patch('sp_cli.client.ApiClient.request')
+    def test_attach_posts_the_sample_id_to_the_link_route(self, mock_request):
+        """The extra file record comes back with its stored file name."""
+        extra = {'id': 12, 'sample_id': 42, 'filename': f"{'cd' * 32}_12.txt"}
+        mock_request.return_value = extra
+        result = self.runner.invoke(cli, ['sample', 'attach', '7', '--sample', '42'])
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        mock_request.assert_called_once_with(
+            'POST', '/queued-samples/7/link', json_body={'sample_id': 42})
+        self.assertEqual(json.loads(result.stdout), extra)
+
+    @mock.patch('sp_cli.client.ApiClient.request')
+    def test_attach_needs_a_positive_sample_id(self, mock_request):
+        """QueueLinkSchema wants sample_id >= 1, and it is not optional."""
+        for args in (['7'], ['7', '--sample', '0'], ['0', '--sample', '42']):
+            result = self.runner.invoke(cli, ['sample', 'attach'] + args)
+            self.assertEqual(result.exit_code, 2, args)
+        mock_request.assert_not_called()
+
+    @mock.patch('sp_cli.client.ApiClient.request')
+    def test_attach_to_an_unknown_sample_exits_not_found(self, mock_request):
+        """A missing sample or queued upload is a 404, exit 4."""
+        mock_request.side_effect = ApiError('not_found', 'Sample 99 not found.', 404)
+        result = self.runner.invoke(cli, ['sample', 'attach', '7', '--sample', '99'])
+
+        self.assertEqual(result.exit_code, 4)
+
+    @mock.patch('sp_cli.client.ApiClient.get')
+    def test_queued_lists_the_upload_queue(self, mock_get):
+        """`sample queued` reaches GET /queued-samples with pagination."""
+        mock_get.return_value = {'data': [], 'pagination': {}}
+        result = self.runner.invoke(cli, ['sample', 'queued', '--limit', '10'])
+
+        self.assertEqual(result.exit_code, 0)
+        mock_get.assert_called_once_with('/queued-samples', params={'limit': 10})
+
+
 class ScopeContractTests(unittest.TestCase):
     """Pin the token scope list, which drifted once and broke every admin write.
 
@@ -1347,7 +1437,8 @@ class PageLimitContractTests(unittest.TestCase):
         commands = (
             ['run', 'ls'], ['run', 'results', '9299'], ['run', 'errors', '9299'],
             ['run', 'artifacts', '9299'], ['run', 'progress', '9299'],
-            ['sample', 'ls'], ['sample', 'history', '42'], ['regression', 'ls'],
+            ['sample', 'ls'], ['sample', 'history', '42'], ['sample', 'queued'],
+            ['regression', 'ls'],
             ['category', 'ls'], ['auth', 'tokens'], ['auth', 'users'], ['queue'],
             ['admin', 'blocked-users', 'ls'], ['admin', 'forbidden-extensions', 'ls'],
         )

@@ -1,5 +1,7 @@
 """Tests for the CLI's HTTP client, mocking the requests session."""
 
+import os
+import tempfile
 import unittest
 from unittest import mock
 
@@ -136,6 +138,34 @@ class RetryTests(unittest.TestCase):
         mock_request.side_effect = requests.exceptions.ReadTimeout('timed out')
         with self.assertRaises(ApiError):
             ApiClient('https://host', retries=5).request('POST', '/runs', json_body={})
+
+        self.assertEqual(mock_request.call_count, 1)
+
+    @mock.patch('requests.Session.request')
+    def test_post_file_sends_a_multipart_part_named_after_the_file(self, mock_request):
+        """The server reads the "file" part and keeps the base name as the original name."""
+        mock_request.return_value = FakeResponse(201, {'id': 7})
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'dictionary.txt')
+            with open(path, 'wb') as handle:
+                handle.write(b'CCExtractor\n')
+            self.assertEqual(ApiClient('https://host').post_file('/samples/upload', path),
+                             {'id': 7})
+
+        args, kwargs = mock_request.call_args
+        self.assertEqual(args[:2], ('POST', 'https://host/samples/upload'))
+        self.assertIsNone(kwargs['json'])
+        name, handle = kwargs['files']['file']
+        self.assertEqual(name, 'dictionary.txt')
+        self.assertTrue(handle.closed)  # Not leaked once the request is done.
+
+    @mock.patch('requests.Session.request')
+    def test_uploads_are_never_retried(self, mock_request):
+        """An upload that timed out may still have landed; a retry would 409 or duplicate."""
+        mock_request.side_effect = requests.exceptions.ReadTimeout('timed out')
+        with tempfile.NamedTemporaryFile() as handle:
+            with self.assertRaises(ApiError):
+                ApiClient('https://host', retries=5).post_file('/samples/upload', handle.name)
 
         self.assertEqual(mock_request.call_count, 1)
 
