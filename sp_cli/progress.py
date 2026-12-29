@@ -4,6 +4,10 @@ Decoration, so it obeys the same rule as colour: it is suppressed whenever the
 output is not a live terminal, whenever ``NO_COLOR`` is set, and always in JSON
 mode. It draws on **stderr**, so even when it does run it cannot contaminate the
 payload a caller is parsing on stdout.
+
+The one exception to the JSON-mode rule is ``sp sample download``: a transfer
+of hundreds of megabytes with no sign of life reads as a hang, and the TTY check
+alone already keeps the counter away from any script or agent.
 """
 
 import itertools

@@ -45,6 +45,12 @@ EXIT_TIMEOUT = 9
 #: do map to a code of their own (3 through 8) keep it.
 EXIT_WAIT_ABORTED = 10
 
+#: ``sp sample download`` exits with this when the received bytes do not hash to
+#: the SHA-256 the platform has on record. Its own code, because a corrupt
+#: transfer is neither "not found" nor a generic failure: retrying may fix it,
+#: and a repeat mismatch means the stored sample itself is damaged.
+EXIT_CHECKSUM_MISMATCH = 11
+
 #: How many failing tests ``sp run report`` lists per reference in table mode.
 #: The counts are the answer and the rows are evidence for it; JSON output is
 #: never truncated, so nothing is lost to a script.
